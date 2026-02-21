@@ -47,9 +47,9 @@ registerAppTool(
   "read_bible",
   {
     title: "Bible Reader",
-    description: "Interactive Bible reader with navigation",
+    description: "Interactive Bible reader with navigation. Supports comma-separated references.",
     inputSchema: {
-      reference: z.string().describe("Bible reference"),
+      reference: z.string().describe("Bible reference - verse, range, chapter, or comma-separated (e.g., 'Romans 14:14, 22-23')"),
       translation: z.enum(["web", "kjv"]).optional(),
     },
     _meta: {
