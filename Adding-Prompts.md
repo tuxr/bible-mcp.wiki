@@ -2,6 +2,8 @@
 
 MCP Prompts are user-invokable templates that appear in the Claude.ai prompt picker. Unlike tools (which the AI decides when to use), prompts are explicitly selected by users.
 
+> **Note:** All prompt registrations go inside the `createServer()` factory function in `src/index.ts`. The server creates a fresh `McpServer` instance per request (required by SDK 1.26.0+).
+
 ## Prompt vs Tool
 
 | Aspect | Tool | Prompt |

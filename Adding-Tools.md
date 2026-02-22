@@ -2,6 +2,8 @@
 
 This guide walks through adding a new tool to Bible MCP.
 
+> **Note:** All tool registrations go inside the `createServer()` factory function in `src/index.ts`. The server creates a fresh `McpServer` instance per request (required by SDK 1.26.0+).
+
 ## Tool Anatomy
 
 Every tool has four parts:

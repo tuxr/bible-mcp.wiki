@@ -103,15 +103,23 @@ async function fetchApi<T>(path: string): Promise<T | ApiError> {
 
 ## MCP Protocol Handling
 
-The server uses the `agents` package from Cloudflare to handle MCP protocol:
+The server uses the `agents` package from Cloudflare to handle MCP protocol. A new `McpServer` instance is created per request to prevent cross-client data leaks (required by SDK 1.26.0+):
 
 ```typescript
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { createMcpHandler } from "agents/mcp";
 
-const server = new McpServer({ name: "Bible MCP", version: "1.0.0" });
-const mcpHandler = createMcpHandler(server);
+function createServer() {
+  const server = new McpServer({ name: "Bible MCP", version: "1.0.0" });
+  // Register all tools and prompts on the server...
+  return server;
+}
 ```
+
+**Why per-request instances?**
+- SDK 1.26.0 enforces that a `McpServer` cannot be reused across requests
+- In Workers, the module is long-lived across requests (V8 isolate reuse), so a global instance would share state between clients
+- Tool/prompt registration is lightweight (no I/O), so per-request creation has negligible cost
 
 **Why `agents` package?**
 - Handles SSE (Server-Sent Events) transport
@@ -132,8 +140,10 @@ export default {
     // Server info (JSON)
     if (path === "/" || path === "") { ... }
 
-    // MCP protocol endpoint
+    // MCP protocol endpoint - new server instance per request
     if (path === "/mcp" || path.startsWith("/mcp/")) {
+      const server = createServer();
+      const mcpHandler = createMcpHandler(server);
       return mcpHandler(request, env, ctx);
     }
 
