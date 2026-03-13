@@ -4,6 +4,7 @@ Welcome to the Bible MCP wiki! This documentation covers the internals for contr
 
 ## Pages
 
+- **[Client Setup](Client-Setup)** - Setup instructions for Claude.ai, ChatGPT, Raycast, and other clients
 - **[Architecture](Architecture)** - Design decisions and how the MCP server connects to the Bible API
 - **[Adding Tools](Adding-Tools)** - Step-by-step guide to add a new tool
 - **[Adding Prompts](Adding-Prompts)** - How to create MCP prompt templates
