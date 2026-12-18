@@ -227,11 +227,22 @@ const div = document.createElement("div");
 div.textContent = apiData.title;
 container.appendChild(div);
 
-// Safe - escape before inserting into HTML strings
+// Safe - escape all 5 HTML special characters (including quotes for attribute contexts)
 function escapeHtml(str) {
-  const div = document.createElement("div");
-  div.textContent = str;
-  return div.innerHTML;
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+// Safe - match dataset attributes without interpolating into CSS selectors
+function findByDataset(container, selector, key, value) {
+  for (const node of container.querySelectorAll(selector)) {
+    if (node.dataset[key] === value) return node;
+  }
+  return null;
 }
 
 // Safe - event listeners (not inline handlers)
@@ -246,6 +257,8 @@ button.addEventListener("click", () => loadData(param));
 // Never insert untrusted data directly into HTML
 element.innerHTML = apiData.text;  // XSS risk!
 element.innerHTML = '<button onclick="load(\'' + userInput + '\')">'; // XSS risk!
+// Never use div.innerHTML as an attribute escaper (it does not escape quotes!)
+// Never interpolate API strings into querySelector('[data-book="' + id + '"]')
 ```
 
 ## Accessibility

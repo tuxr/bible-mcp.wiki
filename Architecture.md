@@ -60,126 +60,90 @@ if (envBindings.BIBLE_API) {
 }
 ```
 
-### Option 2: Public API (Cross-Account)
+### Option 2: Self-Hosted HTTP API (Cross-Account or Local Dev)
 
 ```toml
 # wrangler.toml
 [vars]
-BIBLE_API_URL = "https://bible-api.dws-cloud.com"
+BIBLE_API_URL = "https://your-bible-api.example.com"
 ```
 
-**Advantages:**
-- Works across Cloudflare accounts
-- Use the hosted API without deploying it yourself
-- Simpler setup for getting started
+For local development (`npm run dev:local`), `[env.dev.vars]` sets `BIBLE_API_URL = "http://localhost:8787"`.
 
 **How it works:**
 ```typescript
-const baseUrl = envBindings.BIBLE_API_URL || DEFAULT_BIBLE_API_URL;
+const baseUrl = (env.BIBLE_API_URL || DEFAULT_BIBLE_API_URL).replace(/\/+$/, "");
 response = await fetch(`${baseUrl}/v1${path}`);
 ```
 
-### Auto-Detection
+### Auto-Detection, Isolate LRU Caching, and Request Coalescing
 
-The `fetchApi<T>()` function automatically detects which mode to use:
+`src/index.ts` caches one `FetchApi` instance per `env` identity in a `WeakMap` (never capturing a global module-level `env`). Inside `src/api-client.ts`, `createFetchApi(env)` automatically selects `env.BIBLE_API` (Service Binding) or `env.BIBLE_API_URL` (HTTP) and applies:
 
-```typescript
-async function fetchApi<T>(path: string): Promise<T | ApiError> {
-  const envBindings = env as unknown as Env;
-  let response: Response;
-
-  if (envBindings.BIBLE_API) {
-    // Service binding available - use it
-    response = await envBindings.BIBLE_API.fetch(`https://internal/v1${path}`);
-  } else {
-    // Fall back to public API
-    const baseUrl = envBindings.BIBLE_API_URL || DEFAULT_BIBLE_API_URL;
-    response = await fetch(`${baseUrl}/v1${path}`);
-  }
-
-  return response.json() as Promise<T | ApiError>;
-}
-```
+- **Bounded in-isolate LRU caches**: `/translations` and `/books` (max 16), immutable `/verses/`, `/chapters/`, and `/lexicon` responses (max 128), and `/search?` responses (max 64, 5-minute TTL).
+- **In-flight request deduplication**: concurrent calls for the same cacheable path share a single upstream request.
+- **No caching of `/random` or error responses**.
+- **Bounded 429 retry/backoff** respecting `Retry-After`.
 
 ## MCP Protocol Handling
 
-The server uses the `agents` package from Cloudflare to handle MCP protocol. A new `McpServer` instance is created per request to prevent cross-client data leaks (required by SDK 1.26.0+):
+The server uses the `agents` package from Cloudflare to handle Streamable HTTP MCP transport. A fresh `McpServer` instance is created per request (required by SDK 1.26.0+), while all Zod schemas, annotations, and static metadata are hoisted to module scope in `src/mcp-server.ts` so per-request overhead is negligible:
 
 ```typescript
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { createMcpHandler } from "agents/mcp";
 
-function createServer() {
-  const server = new McpServer({ name: "Bible MCP", version: "1.0.0" });
-  // Register all tools and prompts on the server...
+export function createServer(fetchApi: FetchApi) {
+  const server = new McpServer({ name: "Bible MCP", version: SERVER_VERSION });
+  // Register tools (with hoisted schemas & annotations), prompts, and app resource...
   return server;
 }
 ```
 
-**Why per-request instances?**
-- SDK 1.26.0 enforces that a `McpServer` cannot be reused across requests
-- In Workers, the module is long-lived across requests (V8 isolate reuse), so a global instance would share state between clients
-- Tool/prompt registration is lightweight (no I/O), so per-request creation has negligible cost
-
-**Why `agents` package?**
-- Handles SSE (Server-Sent Events) transport
-- Manages MCP message framing
-- Works with Cloudflare Workers' request/response model
-
 ## Routing Design
 
 ```typescript
+const SERVER_INFO_JSON = JSON.stringify(SERVER_INFO, null, 2);
+
 export default {
-  async fetch(request: Request, env: object, ctx: ExecutionContext) {
+  async fetch(request: Request, env: BibleApiEnv, ctx: ExecutionContext) {
     const url = new URL(request.url);
     const path = url.pathname;
 
-    // Favicon
     if (path === "/favicon.svg" || path === "/favicon.ico") { ... }
-
-    // Server info (JSON)
-    if (path === "/" || path === "") { ... }
-
-    // MCP protocol endpoint - new server instance per request
-    if (path === "/mcp" || path.startsWith("/mcp/")) {
-      const server = createServer();
-      const mcpHandler = createMcpHandler(server);
-      return mcpHandler(request, env, ctx);
+    if (path === "/" || path === "") {
+      return new Response(SERVER_INFO_JSON, { headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=3600" } });
     }
-
-    // Redirects
+    if (path === "/mcp" || path.startsWith("/mcp/")) {
+      const server = createServer(getFetchApi(env));
+      return createMcpHandler(server)(request, env, ctx);
+    }
     if (path === "/api" || path === "/connect") {
       return Response.redirect(`${url.origin}/mcp`, 301);
     }
-
-    // 404
     return new Response("Not Found", { status: 404 });
   },
 };
 ```
 
-**Route decisions:**
-- `/` returns JSON for programmatic discovery (like an API)
-- `/mcp` is the actual MCP endpoint for Claude.ai/ChatGPT
-- `/api` and `/connect` redirect to `/mcp` for discoverability
-- Documentation lives on GitHub Pages (separate concern)
-
 ## Tool Registration Pattern
 
-All tools follow this pattern:
+All tools hoist their Zod input schemas to module scope and register via `server.registerTool()` with explicit `title` and MCP `annotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`):
 
 ```typescript
-server.tool(
+server.registerTool(
   "tool_name",
-  "Description shown to AI",
   {
-    param: z.string().describe("Parameter description"),
+    title: "Human-Readable Title",
+    description: "Description shown to AI",
+    inputSchema: MY_TOOL_SCHEMA,
+    annotations: READ_ONLY_IDEMPOTENT_ANNOTATIONS,
   },
   async ({ param }) => {
-    const data = await fetchApi<ResponseType>(`/endpoint?param=${param}`);
+    const data = await fetchApi<ResponseType>(`/endpoint?param=${encodeURIComponent(param)}`);
 
     if (isError(data)) {
-      return { content: [{ type: "text", text: `Error: ${data.error}` }], isError: true };
+      return formatToolError(data);
     }
 
     return { content: [{ type: "text", text: formatResponse(data) }] };
@@ -188,10 +152,9 @@ server.tool(
 ```
 
 **Key aspects:**
-- Zod schemas define parameters with descriptions
-- AI sees descriptions to understand usage
-- Errors return `isError: true` for proper handling
-- Response formatted as text content
+- Hoisted Zod schemas avoid per-request schema allocation
+- MCP `annotations` let clients safely auto-approve read-only calls
+- Errors go through `formatToolError()` and return `isError: true`
 
 ## Input Normalization
 

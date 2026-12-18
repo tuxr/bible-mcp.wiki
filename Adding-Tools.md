@@ -2,18 +2,26 @@
 
 This guide walks through adding a new tool to Bible MCP.
 
-> **Note:** All tool registrations go inside the `createServer()` factory function in `src/index.ts`. The server creates a fresh `McpServer` instance per request (required by SDK 1.26.0+).
+> **Note:** All tool registrations go inside the `createServer()` factory function in `src/mcp-server.ts`, with Zod input schemas hoisted to module scope. The server creates a fresh `McpServer` instance per request (required by SDK 1.26.0+), while hoisted schemas keep per-request allocation minimal.
 
 ## Tool Anatomy
 
-Every tool has four parts:
+Register every tool with `server.registerTool()` and explicit `title` and MCP `annotations`:
 
 ```typescript
-server.tool(
-  "tool_name",           // 1. Unique identifier
-  "Description",         // 2. What the AI sees
-  { /* schema */ },      // 3. Zod parameter schema
-  async (params) => { }  // 4. Handler function
+const TOOL_SCHEMA = {
+  /* Zod parameter schema hoisted at module scope */
+};
+
+server.registerTool(
+  "tool_name",
+  {
+    title: "Human-Readable Title",
+    description: "What the AI sees",
+    inputSchema: TOOL_SCHEMA,
+    annotations: READ_ONLY_IDEMPOTENT_ANNOTATIONS,
+  },
+  async (params) => { }
 );
 ```
 
@@ -21,110 +29,39 @@ server.tool(
 
 Let's add a hypothetical `get_book_info` tool that returns metadata about a book.
 
-### 1. Define the Schema
+### 1. Hoist the Schema & Register the Tool
 
 ```typescript
-server.tool(
+const GET_BOOK_INFO_SCHEMA = {
+  book: z.string().min(1).describe("Book name (e.g., 'Genesis', 'Romans', 'Jude')"),
+};
+
+server.registerTool(
   "get_book_info",
-  "Get detailed information about a Bible book including chapter count, testament, and description",
   {
-    book: z.string().describe("Book name (e.g., 'Genesis', 'Romans', 'Jude')"),
+    title: "Get Book Info",
+    description: "Get detailed information about a Bible book including chapter count and testament",
+    inputSchema: GET_BOOK_INFO_SCHEMA,
+    annotations: READ_ONLY_IDEMPOTENT_ANNOTATIONS,
   },
   async ({ book }) => {
-    // Handler goes here
-  }
-);
-```
-
-**Schema tips:**
-- Use `.describe()` on every parameter - the AI reads these
-- Use `.optional()` for non-required parameters
-- Use `.default()` to provide sensible defaults
-
-### 2. Call the API
-
-```typescript
-async ({ book }) => {
-  // URL-encode the book name for safety
-  const encodedBook = encodeURIComponent(book);
-  const data = await fetchApi<BooksResponse>(`/books?name=${encodedBook}`);
-
-  // Check for errors
-  if (isError(data)) {
-    return {
-      content: [{ type: "text", text: `Error: ${data.error}` }],
-      isError: true,
-    };
-  }
-
-  // Continue with valid data...
-}
-```
-
-### 3. Format the Response
-
-```typescript
-// Find the matching book
-const bookInfo = data.books.find(
-  (b) => b.name.toLowerCase() === book.toLowerCase()
-);
-
-if (!bookInfo) {
-  return {
-    content: [{ type: "text", text: `Book not found: ${book}` }],
-    isError: true,
-  };
-}
-
-// Format for the AI
-const response = [
-  `**${bookInfo.name}**`,
-  `Testament: ${bookInfo.testament === "OT" ? "Old Testament" : bookInfo.testament === "NT" ? "New Testament" : "Apocrypha"}`,
-  `Chapters: ${bookInfo.chapters}`,
-  `Abbreviation: ${bookInfo.id}`,
-].join("\n");
-
-return { content: [{ type: "text", text: response }] };
-```
-
-### 4. Complete Tool
-
-```typescript
-server.tool(
-  "get_book_info",
-  "Get detailed information about a Bible book including chapter count, testament, and description",
-  {
-    book: z.string().describe("Book name (e.g., 'Genesis', 'Romans', 'Jude')"),
-  },
-  async ({ book }) => {
-    const encodedBook = encodeURIComponent(book);
-    const data = await fetchApi<BooksResponse>(`/books`);
+    const data = await fetchApi<Book[]>("/books");
 
     if (isError(data)) {
-      return {
-        content: [{ type: "text", text: `Error: ${data.error}` }],
-        isError: true,
-      };
+      return formatToolError(data);
     }
 
-    const bookInfo = data.books.find(
-      (b) => b.name.toLowerCase() === book.toLowerCase()
+    const bookInfo = data.find(
+      (b) => b.name.toLowerCase() === book.toLowerCase() || b.id.toLowerCase() === book.toLowerCase()
     );
 
     if (!bookInfo) {
-      return {
-        content: [{ type: "text", text: `Book not found: ${book}` }],
-        isError: true,
-      };
+      return formatToolError({ error: `Book not found: ${book}` });
     }
-
-    const testament =
-      bookInfo.testament === "OT" ? "Old Testament" :
-      bookInfo.testament === "NT" ? "New Testament" : "Apocrypha";
 
     const response = [
       `**${bookInfo.name}**`,
-      `Testament: ${testament}`,
+      `Testament: ${TESTAMENT_LABELS[bookInfo.testament] ?? bookInfo.testament}`,
       `Chapters: ${bookInfo.chapters}`,
       `Abbreviation: ${bookInfo.id}`,
     ].join("\n");
@@ -133,6 +70,12 @@ server.tool(
   }
 );
 ```
+
+### 2. Update `SERVER_INFO` and Tests
+
+- Add the new tool name to `SERVER_INFO.tools` in `src/index.ts`.
+- Add integration tests (including 429 rate-limit handling and annotation assertions) in `src/mcp-handlers.test.ts`.
+- Run `npm run typecheck && npm test && npm run test:coverage`.
 
 ## Common Patterns
 

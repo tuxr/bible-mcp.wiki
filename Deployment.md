@@ -4,222 +4,85 @@ This guide covers deploying Bible MCP to Cloudflare Workers.
 
 ## Prerequisites
 
-- Node.js 18+
-- A Cloudflare account (free tier works)
-- [Wrangler CLI](https://developers.cloudflare.com/workers/wrangler/install-and-update/) installed
+- Node.js 22+
+- A Cloudflare account
+- Your own deployed [Bible API](https://github.com/tuxr/bible-api) Worker (the author's production `bible-api` Worker is private / Service-Binding-only)
 
-## Quick Deploy
+## Recommended Setup: Service Binding (Same Cloudflare Account)
 
-If you just want to run the MCP server using the hosted Bible API:
+Deploying both `bible-api` and `bible-mcp` to the same Cloudflare account lets them communicate directly over a **Service Binding** with zero public API exposure and zero extra network hop.
 
-```bash
-# Clone the repository
-git clone https://github.com/tuxr/bible-mcp.git
-cd bible-mcp
-
-# Install dependencies
-npm install
-
-# Deploy to Cloudflare
-npm run deploy
-```
-
-That's it! Your MCP server will be available at:
-- `https://bible-mcp.<your-subdomain>.workers.dev/mcp`
-
-## Configuration Options
-
-### Option 1: Use the Hosted API (Recommended for Getting Started)
-
-The simplest setup - uses the public Bible API.
-
-**wrangler.toml:**
+**`wrangler.toml`:**
 ```toml
 name = "bible-mcp"
 main = "src/index.ts"
-compatibility_date = "2025-01-28"
+compatibility_date = "2026-04-15"
 compatibility_flags = ["nodejs_compat"]
+upload_source_maps = true
 
-[vars]
-BIBLE_API_URL = "https://bible-api.dws-cloud.com"
-```
+workers_dev = false
+preview_urls = true
 
-**Pros:**
-- No additional setup required
-- Works across Cloudflare accounts
-- API is maintained and updated
+[limits]
+cpu_ms = 250
 
-**Cons:**
-- Slight latency for external API call
-- Dependent on external service
+[observability]
+enabled = true
 
-### Option 2: Service Binding (Same Account)
+[observability.logs]
+enabled = true
+head_sampling_rate = 0.1
 
-If you've deployed the [Bible API](https://github.com/tuxr/bible-api) to your own Cloudflare account, use a service binding for better performance.
-
-**wrangler.toml:**
-```toml
-name = "bible-mcp"
-main = "src/index.ts"
-compatibility_date = "2025-01-28"
-compatibility_flags = ["nodejs_compat"]
+[[routes]]
+pattern = "bible-mcp.yourdomain.com"
+custom_domain = true
 
 [[services]]
 binding = "BIBLE_API"
 service = "bible-api"  # Your Bible API worker name
 ```
 
-**Pros:**
-- No network hop between workers
-- Lower latency (~5-10ms faster)
-- No external dependencies
+### Alternative: Self-Hosted HTTP API (Cross-Account)
 
-**Cons:**
-- Requires deploying Bible API yourself
-- Both workers must be in the same account
+If your `bible-api` runs in another account or behind a public hostname, remove the `[[services]]` block and set `BIBLE_API_URL`:
 
-### Option 3: Fully Self-Hosted
-
-Deploy both the MCP server and Bible API:
-
-1. Deploy [Bible API](https://github.com/tuxr/bible-api) first
-2. Configure service binding as shown above
-3. Deploy Bible MCP
-
-## Custom Domain
-
-### Via Cloudflare Dashboard
-
-1. Go to Workers & Pages → your worker
-2. Click "Settings" → "Domains & Routes"
-3. Add your custom domain
-4. Update DNS to point to Cloudflare
-
-### Via wrangler.toml
-
-```toml
-[[routes]]
-pattern = "bible-mcp.yourdomain.com"
-custom_domain = true
-```
-
-## Environment Variables
-
-| Variable | Purpose | Default |
-|----------|---------|---------|
-| `BIBLE_API_URL` | Public API endpoint | `https://bible-api.dws-cloud.com` |
-
-Set via wrangler.toml:
 ```toml
 [vars]
-BIBLE_API_URL = "https://your-api.example.com"
+BIBLE_API_URL = "https://your-bible-api.example.com"
 ```
 
-Or via Cloudflare dashboard:
-1. Workers & Pages → your worker
-2. Settings → Variables
-3. Add variable
+## CI & Automatic Deployment
+
+- **GitHub Actions CI** (`.github/workflows/ci.yml`) runs `npm ci`, `npm run typecheck`, and `npm test` on every PR and push to `main`.
+- **Cloudflare Workers Builds** deploys `main` automatically on merge and generates Preview URLs for PRs (`preview_urls = true`, `workers_dev = false`).
+- **Manual fallback**: `npm run deploy` (`wrangler deploy`).
 
 ## Local Development
 
-### Start Dev Server
+Start `bible-api` locally on `http://localhost:8787`, then run:
 
 ```bash
-npm run dev
+npm ci
+npm run dev:local   # uses [env.dev.vars] BIBLE_API_URL = "http://localhost:8787"
 ```
 
-Server runs at `http://localhost:8787/mcp`
+Run tests, coverage, and type checks before opening a PR:
 
-### Test with MCP Inspector
+```bash
+npm run typecheck
+npm test
+npm run test:coverage
+npx wrangler deploy --dry-run
+```
+
+Test interactively with MCP Inspector:
 
 ```bash
 npm run inspect
 ```
 
-Enter `http://localhost:8787/mcp` in the inspector to test tools.
+## Observability & Troubleshooting
 
-### Type Check
-
-```bash
-npx tsc --noEmit
-```
-
-### Note on Service Bindings
-
-Service bindings only work when deployed. For local development with a service binding configured, you have two options:
-
-1. **Use `--remote` flag:**
-   ```bash
-   wrangler dev --remote
-   ```
-   This runs your worker on Cloudflare's network with access to bindings.
-
-2. **Temporarily use public API:**
-   Comment out the service binding and add `BIBLE_API_URL` in wrangler.toml for local testing.
-
-## Observability
-
-Enable logging and metrics in wrangler.toml:
-
-```toml
-[observability]
-enabled = true
-```
-
-View in Cloudflare dashboard:
-1. Workers & Pages → your worker
-2. Click "Logs" tab for real-time logs
-3. Click "Metrics" tab for request analytics
-
-## Troubleshooting
-
-### "Service binding not found"
-
-The service binding name must match exactly. Check:
-- `binding = "BIBLE_API"` (code expects this name)
-- `service = "your-worker-name"` (must match your deployed worker)
-
-### Cold Start Timeouts
-
-If the first request after idle times out:
-- The MCP Apps include retry logic
-- Consider using [Cloudflare Cron Triggers](https://developers.cloudflare.com/workers/configuration/cron-triggers/) to keep warm
-
-### CORS Errors
-
-The MCP protocol handles CORS automatically via the `agents` package. If you see CORS errors:
-- Verify you're hitting the `/mcp` endpoint
-- Check that the MCP client is correctly configured
-
-### "Module not found" Errors
-
-Ensure all dependencies are installed:
-```bash
-rm -rf node_modules
-npm install
-```
-
-Check that `compatibility_flags = ["nodejs_compat"]` is set in wrangler.toml.
-
-## Connecting Clients
-
-### Claude.ai
-
-1. Go to Settings → Connectors
-2. Add MCP Server
-3. Enter your worker URL: `https://your-worker.workers.dev/mcp`
-
-### ChatGPT
-
-1. Go to Settings → Apps & Connectors
-2. Connect an MCP Server
-3. Enter your worker URL
-
-## Production Checklist
-
-- [ ] Deployed to Cloudflare Workers
-- [ ] Custom domain configured (optional)
-- [ ] Observability enabled
-- [ ] Tested all tools via MCP Inspector
-- [ ] Tested connection from Claude.ai or ChatGPT
-- [ ] Verified API connection (service binding or public)
+- Logs and metrics are viewable in Cloudflare Dashboard → Workers & Pages → `bible-mcp` → Logs / Metrics (`head_sampling_rate = 0.1`, source maps uploaded).
+- **"Service binding not found"**: Confirm `binding = "BIBLE_API"` and `service = "<your-bible-api-worker-name>"` in `wrangler.toml`.
+- **Rollback**: Restore the previous Worker version in Cloudflare Dashboard → Deployments or via `npx wrangler rollback`, then revert on `main`.
