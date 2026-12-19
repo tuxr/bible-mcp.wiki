@@ -1,6 +1,6 @@
 # Client Setup
 
-Bible MCP works with any MCP-compatible client. This page covers setup instructions for each supported client.
+Lucet Bible MCP works with any MCP-compatible client. This page covers setup instructions for each supported client.
 
 ## Claude.ai
 
@@ -8,7 +8,7 @@ Claude.ai connects directly to the remote MCP endpoint — no local setup requir
 
 1. Go to **Settings → Connectors**
 2. Click **"Add Connector"** and select **"MCP Server"**
-3. Paste the URL: `https://bible-mcp.dws-cloud.com/mcp`
+3. Paste the URL: `https://mcp.lucetbible.com/mcp`
 4. Click **"Add"**
 
 ## ChatGPT
@@ -17,7 +17,7 @@ ChatGPT also connects directly to the remote endpoint.
 
 1. Go to **Settings → Apps & Connectors**
 2. Click **"Add"** and select **"Connect an MCP Server"**
-3. Paste the URL: `https://bible-mcp.dws-cloud.com/mcp`
+3. Paste the URL: `https://mcp.lucetbible.com/mcp`
 4. Click **"Connect"**
 
 ## Raycast
@@ -37,7 +37,7 @@ Raycast only supports **stdio** transport, so it can't connect directly to a rem
   "mcpServers": {
     "bible-mcp": {
       "command": "npx",
-      "args": ["-y", "mcp-remote", "https://bible-mcp.dws-cloud.com/mcp"]
+      "args": ["-y", "mcp-remote", "https://mcp.lucetbible.com/mcp"]
     }
   }
 }

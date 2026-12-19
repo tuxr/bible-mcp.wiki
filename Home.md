@@ -1,6 +1,9 @@
-# Bible MCP Wiki
+# Lucet Bible MCP Wiki
 
-Welcome to the Bible MCP wiki! This documentation covers the internals for contributors and self-hosters.
+Welcome to the Lucet Bible MCP wiki! This documentation covers the internals for contributors and self-hosters.
+
+- **Live MCP Endpoint:** `https://mcp.lucetbible.com/mcp`
+- **Web App:** [Lucet Bible](https://lucetbible.com)
 
 ## Pages
 
@@ -33,9 +36,10 @@ bible-mcp/
 - **9 tools** — `read_bible`, `get_verse`, `get_chapter`, `compare_translations`, `search_bible`, `lookup_lexicon`, `list_books`, `list_translations`, `get_random_verse`
 - **3 prompts** — `daily-verse`, `study-passage`, `topical-search`
 - **6 translations** — `web`, `kjv`, `bsb`, `wlc` (Hebrew OT), `tcgnt` & `sblgnt` (Greek NT)
-- **1 interactive app** — Bible Reader MCP App with book/chapter browser, red-letter segments, and RTL Hebrew support
+- **1 interactive app** — Lucet Bible Reader MCP App with book/chapter browser, red-letter segments, and RTL Hebrew support
 
 ## Related Projects
 
-- **[Bible API](https://github.com/tuxr/bible-api)** - The private Cloudflare Worker REST API + D1 database backing Bible MCP
+- **[Lucet Bible](https://lucetbible.com)** - The companion web Scripture reader
+- **[Bible API](https://github.com/tuxr/bible-api)** - The private Cloudflare Worker REST API + D1 database backing Lucet Bible and Lucet Bible MCP
 - **[MCP Specification](https://modelcontextprotocol.io)** - The Model Context Protocol standard
