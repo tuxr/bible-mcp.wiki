@@ -1,45 +1,47 @@
-# Lucet Bible MCP Wiki
+# Lucet Bible MCP
 
-Welcome to the Lucet Bible MCP wiki! This documentation covers the internals for contributors and self-hosters.
+Use Lucet Bible from an AI assistant to read Scripture, compare translations
+or follow a word through the original Greek and Hebrew. Add this server
+over **Streamable HTTP**, with no API key.
 
-- **Live MCP Endpoint:** `https://mcp.lucetbible.com/mcp`
-- **Web App:** [Lucet Bible](https://lucetbible.com)
-
-## Pages
-
-- **[Client Setup](Client-Setup)** - Setup instructions for Claude.ai, ChatGPT, Raycast, and other clients
-- **[Architecture](Architecture)** - Design decisions, Service Binding architecture, isolate LRU caching, and MCP tool registration
-- **[Adding Tools](Adding-Tools)** - Step-by-step guide to add a new tool with `registerTool()` and MCP annotations
-- **[Adding Prompts](Adding-Prompts)** - How to create MCP prompt templates
-- **[MCP Apps](MCP-Apps)** - Building interactive UIs like the Bible Reader
-- **[Deployment](Deployment)** - Cloudflare Workers setup, CI, and configuration
-
-## Repository Structure
-
-```
-bible-mcp/
-├── src/
-│   ├── index.ts              # Worker entry point, routes, pre-serialized SERVER_INFO, per-env WeakMap
-│   ├── api-client.ts         # Service Binding / HTTP client, bounded LRU cache, in-flight dedup, 429 retry
-│   ├── mcp-server.ts         # 9 tools (registerTool + annotations), 3 prompts, read_bible app resource
-│   ├── bible-reader-html.ts  # Hardened interactive Bible Reader HTML/CSS/JS
-│   ├── translation-utils.ts  # Shared translation & RTL utilities
-│   └── *.test.ts             # Unit + MCP integration + executable XSS tests
-├── .github/workflows/ci.yml  # GitHub Actions CI (typecheck + tests)
-├── docs/                     # GitHub Pages documentation site
-├── skills/scripture-lookup/  # Cursor / Agent Plugin skill
-└── wrangler.toml             # Cloudflare Workers configuration
+```text
+https://mcp.lucetbible.com/mcp
 ```
 
-## Quick Stats
+[Connect your client](https://github.com/tuxr/bible-mcp/wiki/Client-Setup) ·
+[Browse tools and examples](https://tuxr.github.io/bible-mcp/) ·
+[Read Lucet Bible](https://lucetbible.com)
 
-- **9 tools** — `read_bible`, `get_verse`, `get_chapter`, `compare_translations`, `search_bible`, `lookup_lexicon`, `list_books`, `list_translations`, `get_random_verse`
-- **3 prompts** — `daily-verse`, `study-passage`, `topical-search`
-- **6 translations** — `web`, `kjv`, `bsb`, `wlc` (Hebrew OT), `tcgnt` & `sblgnt` (Greek NT)
-- **1 interactive app** — Lucet Bible Reader MCP App with book/chapter browser, red-letter segments, and RTL Hebrew support
+## Try a question
 
-## Related Projects
+| Ask your assistant | Tools to look for |
+| --- | --- |
+| “Show me Psalm 23 in the reader, then give me verse 4 as text.” | `read_bible`, `get_verse` |
+| “Read John 3 in SBLGNT and show the Greek word tags.” | `get_chapter` |
+| “Compare John 1:5 in WEB, BSB and KJV.” | `compare_translations` |
+| “Find mercy in Psalms. Which verses relate to Psalm 51:1?” | `search_bible`, `get_cross_references` |
+| “What does Strong’s G25 mean and where does John use it?” | `lookup_lexicon`, `find_word_occurrences` |
+| “What translations can I read? Which books are in the Apocrypha?” | `list_translations`, `list_books` |
+| “Pick a verse from Proverbs.” | `get_random_verse` |
 
-- **[Lucet Bible](https://lucetbible.com)** - The companion web Scripture reader
-- **[Bible API](https://github.com/tuxr/bible-api)** - The private Cloudflare Worker REST API + D1 database backing Lucet Bible and Lucet Bible MCP
-- **[MCP Specification](https://modelcontextprotocol.io)** - The Model Context Protocol standard
+Clients can expose three prompt templates, `daily-verse`, `study-passage` and
+`topical-search`. The [interactive reader](https://github.com/tuxr/bible-mcp/wiki/MCP-Apps)
+is optional. Text lookup works without it.
+
+## Choose an edition
+
+Use `web` for the default World English Bible, `kjv` for the King James
+Version, or `bsb` for the Berean Standard Bible. WEB and KJV include the
+Apocrypha. For tagged Hebrew, choose `wlc` in the Old Testament. For tagged
+Greek, choose `sblgnt` or `tcgnt` in the New Testament.
+
+[The README](https://github.com/tuxr/bible-mcp#tools) lists tool options,
+defaults and data credits. [Server metadata](https://mcp.lucetbible.com/)
+shows the current catalog.
+
+## Contribute
+
+- [Architecture](https://github.com/tuxr/bible-mcp/wiki/Architecture) follows a request through the Worker.
+- [Adding tools](https://github.com/tuxr/bible-mcp/wiki/Adding-Tools) and [adding prompts](https://github.com/tuxr/bible-mcp/wiki/Adding-Prompts) cover registration and tests.
+- [MCP Apps](https://github.com/tuxr/bible-mcp/wiki/MCP-Apps) explains how the reader works.
+- [Deployment](https://github.com/tuxr/bible-mcp/wiki/Deployment) covers local development, release checks and troubleshooting.

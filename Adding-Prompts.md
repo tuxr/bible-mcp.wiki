@@ -1,268 +1,54 @@
-# Adding Prompts
+# Adding prompts
 
-MCP Prompts are user-invokable templates that appear in the Claude.ai prompt picker. Unlike tools (which the AI decides when to use), prompts are explicitly selected by users.
+An MCP prompt turns a reader's arguments into a message for the conversation.
+Clients that support prompts discover templates through `prompts/list` and
+request a message through `prompts/get`. The client can then use
+[tools](https://github.com/tuxr/bible-mcp/wiki/Adding-Tools) to retrieve
+the requested scripture.
 
-> **Note:** All prompt registrations go inside the `createServer()` factory function in `src/index.ts`. The server creates a fresh `McpServer` instance per request (required by SDK 1.26.0+).
+## Start with a working example
 
-## Prompt vs Tool
+The [handler tests](https://github.com/tuxr/bible-mcp/blob/main/src/mcp-handlers.test.ts)
+exercise `study-passage` through the SDK client.
 
-| Aspect | Tool | Prompt |
-|--------|------|--------|
-| Invoked by | AI (automatic) | User (manual selection) |
-| Purpose | Fetch data, perform actions | Template a conversation |
-| Parameters | Passed by AI | Filled in by user |
-| Returns | Data for AI to process | Message for AI to respond to |
-
-## Prompt Anatomy
-
-```typescript
-server.registerPrompt(
-  "prompt-name",           // 1. Identifier (kebab-case)
-  {
-    title: "Display Title", // 2. What user sees in picker
-    description: "...",     // 3. Explanation in picker
-    argsSchema: { },        // 4. Parameters user provides
-  },
-  (args): GetPromptResult => ({
-    messages: [{ }],        // 5. The prompt message(s)
-  })
-);
+```ts
+const result = await client.getPrompt({
+  name: "study-passage",
+  arguments: { reference: "Romans 8:28-39", translation: "sblgnt" }
+})
 ```
 
-## Step-by-Step Example
+The first message asks to study Romans 8:28-39 in SBLGNT. It requests the
+passage with verse numbers, its context, key themes, related passages and
+questions for reflection. The template can render without fetching a verse.
 
-Let's add a `verse-comparison` prompt that compares a verse across translations.
+## Register a template
 
-### 1. Define the Prompt
+1. Choose a `kebab-case` name. In
+   [`mcp-server.ts`](https://github.com/tuxr/bible-mcp/blob/main/src/mcp-server.ts),
+   define the Zod argument shape at module scope. Use descriptive string
+   fields and reuse `translationSchema` and `testamentFilterSchema` where
+   appropriate.
+2. Inside `createServer(fetchApi)`, call `server.registerPrompt` with the
+   name, title, description, `argsSchema` and callback. The SDK v2
+   `GetPromptResult` type comes from `@modelcontextprotocol/server`.
+3. Return a `messages` array with a `user` message and `text` content.
+   State the task and the desired output. Include optional phrases only
+   when supplied. See `daily-verse` for testament labels and
+   `topical-search` for a request that guides tool use.
 
-```typescript
-import type { GetPromptResult } from "@modelcontextprotocol/sdk/types.js";
+## Verify discovery and wording
 
-server.registerPrompt(
-  "verse-comparison",
-  {
-    title: "Compare Translations",
-    description: "Compare a verse across different Bible translations",
-    argsSchema: {
-      reference: z.string().describe("Bible reference (e.g., 'John 3:16')"),
-    },
-  },
-  ({ reference }): GetPromptResult => ({
-    messages: [
-      {
-        role: "user",
-        content: {
-          type: "text",
-          text: `Compare ${reference} across the available translations (WEB and KJV).
+Add the name to `SERVER_INFO.prompts` in
+[`index.ts`](https://github.com/tuxr/bible-mcp/blob/main/src/index.ts) and
+update the [README](https://github.com/tuxr/bible-mcp/blob/main/README.md),
+[guide](https://github.com/tuxr/bible-mcp/blob/main/docs/index.html) and
+relevant wiki examples. Test the rendered role and text with required
+arguments only, then with optional filters. Check invalid input too.
 
-For each translation:
-1. Show the full verse text
-2. Note any significant differences in wording
-3. Explain how the translation choices affect meaning
+Run `npm run typecheck` and `npm test`. The
+[Worker smoke test](https://github.com/tuxr/bible-mcp/blob/main/src/worker-smoke.test.ts)
+compares the advertised prompts with the names the SDK discovers.
 
-Use the get_verse tool to fetch each translation.`,
-        },
-      },
-    ],
-  })
-);
-```
-
-### 2. How It Works
-
-1. User opens Claude.ai prompt picker
-2. Selects "Compare Translations"
-3. Enters a reference like "John 3:16"
-4. Claude receives the expanded prompt
-5. Claude uses `get_verse` tool to fetch both translations
-6. Claude compares and explains differences
-
-## Existing Prompts
-
-Bible MCP includes three prompts:
-
-### `daily-verse`
-
-Random verse with reflection prompts.
-
-```typescript
-server.registerPrompt(
-  "daily-verse",
-  {
-    title: "Daily Verse",
-    description: "Get a random verse with reflection prompts",
-    argsSchema: {
-      testament: z.enum(["OT", "NT", "AP"]).optional()
-        .describe("Optionally limit to Old Testament, New Testament, or Apocrypha"),
-    },
-  },
-  ({ testament }): GetPromptResult => ({
-    messages: [
-      {
-        role: "user",
-        content: {
-          type: "text",
-          text: `Get a random verse${testament ? ` from the ${testament === "OT" ? "Old Testament" : testament === "NT" ? "New Testament" : "Apocrypha"}` : ""} and present it with:
-
-1. The verse text prominently displayed
-2. Brief historical/literary context
-3. 2-3 reflection questions for personal application
-4. A short prayer or meditation based on the verse
-
-Use the get_random_verse tool, then format the response thoughtfully.`,
-        },
-      },
-    ],
-  })
-);
-```
-
-### `study-passage`
-
-Deep dive into a specific passage.
-
-```typescript
-server.registerPrompt(
-  "study-passage",
-  {
-    title: "Study a Passage",
-    description: "Deep dive into a Bible passage with context and analysis",
-    argsSchema: {
-      reference: z.string().describe("Bible reference to study"),
-    },
-  },
-  ({ reference }): GetPromptResult => ({
-    messages: [
-      {
-        role: "user",
-        content: {
-          type: "text",
-          text: `Study ${reference} in depth. Please provide:
-
-1. **The Text**: Fetch and display the passage using read_bible
-2. **Context**: What comes before and after? What's the setting?
-3. **Key Terms**: Important words or phrases and their meaning
-4. **Cross-References**: Related passages that illuminate this text
-5. **Application**: How might this apply to life today?
-
-Take your time and be thorough.`,
-        },
-      },
-    ],
-  })
-);
-```
-
-### `topical-search`
-
-Find verses on a topic.
-
-```typescript
-server.registerPrompt(
-  "topical-search",
-  {
-    title: "Topical Search",
-    description: "Find and explore verses on a specific topic",
-    argsSchema: {
-      topic: z.string().describe("Topic to search for (e.g., 'forgiveness', 'hope')"),
-    },
-  },
-  ({ topic }): GetPromptResult => ({
-    messages: [
-      {
-        role: "user",
-        content: {
-          type: "text",
-          text: `Search the Bible for verses about "${topic}".
-
-1. Use search_bible to find relevant verses
-2. Group the results by theme or book
-3. Highlight 3-5 key verses with brief explanations
-4. Suggest related topics to explore
-
-Present the findings in an organized, readable format.`,
-        },
-      },
-    ],
-  })
-);
-```
-
-## Best Practices
-
-### Clear Instructions
-
-Tell the AI exactly what to do:
-
-```typescript
-// Good
-text: `Fetch John 3:16 using get_verse and explain its significance.`
-
-// Vague
-text: `Tell me about John 3:16.`
-```
-
-### Guide Tool Usage
-
-Mention which tools to use:
-
-```typescript
-text: `Use the search_bible tool to find verses about ${topic},
-then use get_verse to fetch the full context of the top 3 results.`
-```
-
-### Structure the Output
-
-Request specific formatting:
-
-```typescript
-text: `Present the results as:
-1. **Verse**: The text
-2. **Context**: Brief background
-3. **Meaning**: What it teaches`
-```
-
-### Handle Optional Parameters
-
-```typescript
-argsSchema: {
-  reference: z.string().describe("Bible reference"),
-  translation: z.enum(["web", "kjv"]).optional()
-    .describe("Translation preference"),
-},
-
-// In the message:
-text: `Fetch ${reference}${translation ? ` in ${translation.toUpperCase()}` : ""} and...`
-```
-
-## Testing Prompts
-
-### Local Testing
-
-1. Run `npm run dev`
-2. Run `npm run inspect`
-3. Connect to `http://localhost:8787/mcp`
-4. Navigate to "Prompts" tab
-5. Select your prompt and fill in arguments
-6. See the expanded message
-
-### Production Testing
-
-1. Deploy with `npm run deploy`
-2. Open Claude.ai with the MCP connector
-3. Click the prompt picker (lightning bolt icon)
-4. Select your prompt
-5. Fill in the arguments
-6. Verify the response
-
-## Checklist
-
-Before adding a new prompt:
-
-- [ ] Is this better as a prompt than a tool? (User-initiated vs AI-initiated)
-- [ ] Is the title clear and concise?
-- [ ] Does the description explain the value?
-- [ ] Are the instructions specific enough for good results?
-- [ ] Have you mentioned which tools to use?
-- [ ] Have you specified the output format?
-- [ ] Have you tested with the MCP Inspector?
+[Architecture](https://github.com/tuxr/bible-mcp/wiki/Architecture) ·
+[Client setup](https://github.com/tuxr/bible-mcp/wiki/Client-Setup)

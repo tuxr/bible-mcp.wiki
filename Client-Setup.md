@@ -1,56 +1,67 @@
-# Client Setup
+# Connect Lucet Bible
 
-Lucet Bible MCP works with any MCP-compatible client. This page covers setup instructions for each supported client.
+Use **Lucet Bible** as the name, **Streamable HTTP** as the transport
+and **no authentication**. Paste the complete address, including `/mcp`.
 
-## Claude.ai
+```text
+https://mcp.lucetbible.com/mcp
+```
 
-Claude.ai connects directly to the remote MCP endpoint — no local setup required.
+After connecting, ask “Which translations does Lucet Bible offer?” and check
+that the assistant calls `list_translations`. Try “Read John 1:5 in BSB” to
+verify a passage lookup. Tool, prompt and interactive reader support varies by client.
 
-1. Go to **Settings → Connectors**
-2. Click **"Add Connector"** and select **"MCP Server"**
-3. Paste the URL: `https://mcp.lucetbible.com/mcp`
-4. Click **"Add"**
+## Claude
+
+In **Customize → Connectors**, choose the option to add a custom connector.
+Paste the URL and save. Enable the connector in your conversation.
+[Claude connector help](https://support.claude.com/en/articles/11176164-use-connectors-to-extend-claude-s-capabilities)
 
 ## ChatGPT
 
-ChatGPT also connects directly to the remote endpoint.
-
-1. Go to **Settings → Apps & Connectors**
-2. Click **"Add"** and select **"Connect an MCP Server"**
-3. Paste the URL: `https://mcp.lucetbible.com/mcp`
-4. Click **"Connect"**
+On the web, open **Plugins** and use the plus menu to add a custom MCP
+server. Enter the name and URL, review the permissions and connect.
+If the option is missing, check your account and workspace permissions.
+[OpenAI setup and permissions](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)
 
 ## Raycast
 
-Raycast only supports **stdio** transport, so it can't connect directly to a remote MCP server. The [`mcp-remote`](https://www.npmjs.com/package/mcp-remote) package bridges this gap by proxying the remote server through a local stdio process.
+Run **Install MCP Server**, select **HTTP**, enter the name and URL, and
+install the server. Select Lucet Bible’s tools in AI Chat. If you used an
+older bridge configuration, disable the duplicate entry.
+[Raycast MCP manual](https://manual.raycast.com/ai/model-context-protocol)
 
-### Prerequisites
+## Cursor
 
-- [Node.js](https://nodejs.org) installed (`npx` must be in your PATH)
-
-### Setup
-
-1. Copy this JSON config:
+For a project, merge this entry into `.cursor/mcp.json`. For all projects,
+use `~/.cursor/mcp.json`. Keep any other servers already configured.
 
 ```json
 {
   "mcpServers": {
-    "bible-mcp": {
-      "command": "npx",
-      "args": ["-y", "mcp-remote", "https://mcp.lucetbible.com/mcp"]
+    "bible": {
+      "url": "https://mcp.lucetbible.com/mcp"
     }
   }
 }
 ```
 
-2. Open Raycast and run the **"Install Server"** command — the form auto-populates from your clipboard
-3. Use **@bible-mcp** in Raycast AI Chat
+See [Cursor’s configuration guide](https://cursor.com/guides/coding-agent-mcp). If the
+[Lucet Bible plugin](https://github.com/tuxr/bible-mcp#agent-plugin)
+already supplies the server, skip the manual entry.
 
-### Troubleshooting
+## Other clients and troubleshooting
 
-- **`npx` not found:** Raycast needs `npx` in your default shell PATH. Find your path with `which npx` and use the full path in the config (e.g., `/usr/local/bin/npx`). Restart Raycast after PATH changes.
-- **Slow first call:** The first invocation downloads `mcp-remote` via `npx`. Subsequent calls use the cached package.
+- Choose remote HTTP when available. A client limited to standard input and
+  output needs a local bridge such as [mcp-remote](https://www.npmjs.com/package/mcp-remote).
+- Opening the address in a browser does not initiate a session. Use the
+  [server root](https://mcp.lucetbible.com/) for metadata and `/mcp` in your client.
+- If a client shows an old tool list, refresh or reconnect it. Check
+  [the current tools](https://github.com/tuxr/bible-mcp#tools).
+- For text-only clients, use `get_verse` or `get_chapter`. For a missing
+  passage, check the edition and testament. Hebrew WLC has no John 3.
+- If you hit a rate limit, wait for the server's `Retry-After` interval
+  before trying again.
 
-## Other stdio-based Clients
-
-Any MCP client that only supports stdio transport can use the same `mcp-remote` bridge approach shown in the Raycast section. Adapt the JSON config to your client's format.
+[More examples](https://github.com/tuxr/bible-mcp/wiki) ·
+[Interactive reader](https://github.com/tuxr/bible-mcp/wiki/MCP-Apps)
