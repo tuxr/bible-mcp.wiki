@@ -22,9 +22,9 @@ for a single lookup or `search_bible` for filters and pagination.
    filters. On `isError(data)`, return `formatToolError` with the relevant
    context. On success, include a text block in `content`.
 
-The [reader](https://github.com/tuxr/bible-mcp/wiki/MCP-Apps) parses the
-text of `list_books` and `list_translations`. Update the corresponding
-parser and fixtures whenever that format changes.
+The [reader](https://github.com/tuxr/bible-mcp/wiki/MCP-Apps) uses
+the `structuredContent` of `list_books` and `list_translations`. Update
+its helpers and fixtures whenever that format changes.
 
 ## Exercise the handler
 

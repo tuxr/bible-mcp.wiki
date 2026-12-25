@@ -34,8 +34,9 @@ fall back to verse text when absent.
 [The reader](https://github.com/tuxr/bible-mcp/blob/main/src/bible-reader-html.ts)
 receives the initial result through `app.ontoolresult`. It uses
 `app.callServerTool` to open another passage or edition with `read_bible`.
-It parses the text from `list_books` and `list_translations` to populate
-the menus. Keep those formats and parsers in sync.
+It fills its menus from the `structuredContent` of `list_books` and
+`list_translations`, never from their text. Keep the reader's helpers in
+sync with that format.
 
 - Accept only the latest navigation result. Choosing the visible edition
   again cancels a pending switch.
@@ -53,8 +54,9 @@ Use `textContent` for data. Where markup is assembled, escape ampersands,
 angle brackets and both quote characters with `escapeHtml`. Use
 `findByDataset` for comparisons with untrusted values. Bound chapter
 counts before creating controls. Keep the content security policy shared
-between the tool and resource. It allows the browser SDK from unpkg and
-the Google Fonts assets. Scripture requests go through the host.
+between the tool and resource. It allows the Google Fonts assets. The
+browser SDK is bundled into the page. Scripture requests go through the
+host.
 
 Run the [reader tests](https://github.com/tuxr/bible-mcp/blob/main/src/bible-reader-html.test.ts)
 and [translation tests](https://github.com/tuxr/bible-mcp/blob/main/src/translation-utils.test.ts)
